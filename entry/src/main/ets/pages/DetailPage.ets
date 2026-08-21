@@ -7,6 +7,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ClipItem, ClipType } from '../model/ClipItem';
 import { ClipStore } from '../manager/ClipStore';
 import { ClipboardKit } from '../manager/ClipboardKit';
+import { ImageStore } from '../manager/ImageStore';
+import { OcrEngine } from '../utils/OcrEngine';
 import { Theme } from '../common/Theme';
 import { ActionRowParam } from '../common/UiModels';
 import { TimeUtil } from '../utils/TimeUtil';
@@ -27,6 +29,7 @@ export struct DetailPage {
   @State private item: ClipItem | null = null;
   @State private editing: boolean = false;
   @State private draft: string = '';
+  @State private ocrRunning: boolean = false;
 
   private store: ClipStore = ClipStore.getInstance();
 
@@ -92,7 +95,7 @@ export struct DetailPage {
         .fontColor(Theme.TEXT_1)
         .layoutWeight(1)
 
-      if (this.item !== null) {
+      if (this.item !== null && this.item.type !== ClipType.IMAGE) {
         Text(this.editing ? I18n.t('btn_done') : I18n.t('btn_edit'))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
@@ -117,7 +120,7 @@ export struct DetailPage {
           .backgroundColor(Theme.styleOf(this.item.type).wash)
           .borderRadius(Theme.RADIUS_CHIP)
 
-        Text(I18n.f('char_count', `${this.item.charCount}`))
+        Text(I18n.f('char_count', `${this.displayCharCount()}`))
           .fontSize(12)
           .fontColor(Theme.TEXT_2)
 
@@ -150,6 +153,33 @@ export struct DetailPage {
             .borderRadius(12)
             .padding(12)
             .onChange((v: string) => { this.draft = v; })
+        } else if (this.item.type === ClipType.IMAGE) {
+          Column({ space: 12 }) {
+            Image(ImageStore.getInstance().fileUriOf(this.item.imageUri))
+              .width('100%')
+              .constraintSize({ maxHeight: 360 })
+              .objectFit(ImageFit.Contain)
+              .borderRadius(12)
+              .draggable(false)
+
+            if (this.item.ocrText.length > 0) {
+              Column({ space: 6 }) {
+                Text(I18n.t('ocr_text_title'))
+                  .fontSize(11)
+                  .fontColor(Theme.TEXT_3)
+                Text(this.item.ocrText)
+                  .fontSize(15)
+                  .lineHeight(24)
+                  .fontColor(Theme.TEXT_1)
+                  .width('100%')
+                  .textAlign(TextAlign.Start)
+                  .copyOption(CopyOptions.LocalDevice)
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start)
+            }
+          }
+          .width('100%')
         } else {
           Text(this.item.content)
             .fontSize(15)
@@ -184,55 +214,116 @@ export struct DetailPage {
   QuickActions() {
     if (this.item !== null) {
       Column({ space: 8 }) {
-        this.ActionRow({
-          title: I18n.t('action_copy_all'),
-          sub: I18n.t('action_copy_all_sub'),
-          color: Theme.BRAND,
-          action: () => this.doCopy()
-        })
+        if (this.item.type === ClipType.IMAGE) {
+          this.OcrRow()
+          if (this.item.ocrText.trim().length > 0) {
+            this.ActionRow({
+              title: I18n.t('ocr_copy_text'),
+              sub: I18n.f('ocr_chars', `${this.item.ocrText.length}`),
+              color: Theme.BRAND,
+              action: () => this.copyOcrText()
+            })
+            this.ActionRow({
+              title: I18n.t('ocr_save_as_text'),
+              sub: I18n.t('source_ocr'),
+              color: '#0F9D8F',
+              action: () => this.saveOcrAsText()
+            })
+          }
+        } else {
+          this.ActionRow({
+            title: I18n.t('action_copy_all'),
+            sub: I18n.t('action_copy_all_sub'),
+            color: Theme.BRAND,
+            action: () => this.doCopy()
+          })
 
-        if (this.item.type === ClipType.LINK) {
-          this.ActionRow({
-            title: I18n.t('action_open_browser'),
-            sub: TypeDetector.extractUrl(this.item.content),
-            color: '#0F9D8F',
-            action: () => this.openUri(this.linkTarget())
-          })
-        }
-        if (this.item.type === ClipType.PHONE) {
-          this.ActionRow({
-            title: I18n.t('action_dial'),
-            sub: this.item.content,
-            color: '#D97706',
-            action: () => this.openUri(this.telTarget())
-          })
-        }
-        if (this.item.type === ClipType.EMAIL) {
-          this.ActionRow({
-            title: I18n.t('action_email'),
-            sub: this.item.content,
-            color: '#DB2777',
-            action: () => this.openUri(this.mailTarget())
-          })
-        }
-        if (this.item.type === ClipType.CODE) {
-          this.ActionRow({
-            title: I18n.t('action_copy_code'),
-            sub: TypeDetector.extractCode(this.item.content),
-            color: '#7A5CE8',
-            action: () => this.copyCode()
-          })
-        }
+          if (this.item.type === ClipType.LINK) {
+            this.ActionRow({
+              title: I18n.t('action_open_browser'),
+              sub: TypeDetector.extractUrl(this.item.content),
+              color: '#0F9D8F',
+              action: () => this.openUri(this.linkTarget())
+            })
+          }
+          if (this.item.type === ClipType.PHONE) {
+            this.ActionRow({
+              title: I18n.t('action_dial'),
+              sub: this.item.content,
+              color: '#D97706',
+              action: () => this.openUri(this.telTarget())
+            })
+          }
+          if (this.item.type === ClipType.EMAIL) {
+            this.ActionRow({
+              title: I18n.t('action_email'),
+              sub: this.item.content,
+              color: '#DB2777',
+              action: () => this.openUri(this.mailTarget())
+            })
+          }
+          if (this.item.type === ClipType.CODE) {
+            this.ActionRow({
+              title: I18n.t('action_copy_code'),
+              sub: TypeDetector.extractCode(this.item.content),
+              color: '#7A5CE8',
+              action: () => this.copyCode()
+            })
+          }
 
-        this.ActionRow({
-          title: I18n.t('action_share'),
-          sub: I18n.t('action_share_sub'),
-          color: Theme.TEXT_2,
-          action: () => this.doShare()
-        })
+          this.ActionRow({
+            title: I18n.t('action_share'),
+            sub: I18n.t('action_share_sub'),
+            color: Theme.TEXT_2,
+            action: () => this.doShare()
+          })
+        }
       }
       .width('100%')
     }
+  }
+
+  /** 图片条目的识别动作行：未识别/识别中/已识别（可重跑）三态 */
+  @Builder
+  OcrRow() {
+    Row({ space: 12 }) {
+      if (this.ocrRunning) {
+        LoadingProgress()
+          .width(18)
+          .height(18)
+          .color(Theme.BRAND)
+      }
+      Column({ space: 2 }) {
+        Text(this.ocrRunning
+          ? I18n.t('ocr_recognizing')
+          : (this.item !== null && this.item.ocrText.length > 0
+            ? I18n.t('ocr_rerun')
+            : I18n.t('ocr_action')))
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Theme.BRAND)
+        Text(this.item !== null && this.item.ocrText.length > 0
+          ? I18n.f('ocr_chars', `${this.item.ocrText.length}`)
+          : I18n.t('ocr_action_sub'))
+          .fontSize(12)
+          .fontColor(Theme.TEXT_3)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+
+      if (!this.ocrRunning) {
+        Text('›')
+          .fontSize(18)
+          .fontColor(Theme.TEXT_3)
+      }
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+    .backgroundColor(Theme.CARD_BG)
+    .borderRadius(16)
+    .onClick(() => this.runOcr())
   }
 
   @Builder
@@ -289,6 +380,67 @@ export struct DetailPage {
       const err: BusinessError = e as BusinessError;
       hilog.warn(DOMAIN, TAG, `toast failed ${err.code}`);
     }
+  }
+
+  /** 字数徽标：图片条目正文为空，用 OCR 文字长度 */
+  private displayCharCount(): number {
+    if (this.item === null) {
+      return 0;
+    }
+    return this.item.type === ClipType.IMAGE ? this.item.ocrText.length : this.item.charCount;
+  }
+
+  private async runOcr(): Promise<void> {
+    if (this.item === null || this.item.type !== ClipType.IMAGE || this.ocrRunning) {
+      return;
+    }
+    if (this.item.imageUri.length === 0) {
+      return;
+    }
+    this.ocrRunning = true;
+    try {
+      const pm = await ImageStore.getInstance().decode(
+        ImageStore.getInstance().abs(this.item.imageUri), 4096);
+      if (pm === null) {
+        promptAction.showToast({ message: I18n.t('ocr_failed') });
+        return;
+      }
+      try {
+        const text: string = await OcrEngine.getInstance().recognize(pm);
+        await this.store.setOcrText(this.item.id, text);
+        this.item = this.store.getById(this.itemId);
+        promptAction.showToast({
+          message: text.length > 0
+            ? I18n.f('ocr_chars', `${text.length}`)
+            : I18n.t('ocr_no_text')
+        });
+      } finally {
+        pm.release();
+      }
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.warn(DOMAIN, TAG, `ocr failed ${err.code} ${err.message}`);
+      promptAction.showToast({ message: I18n.t('ocr_failed') });
+    } finally {
+      this.ocrRunning = false;
+    }
+  }
+
+  private async copyOcrText(): Promise<void> {
+    if (this.item === null) {
+      return;
+    }
+    await this.copyText(this.item.ocrText);
+  }
+
+  private async saveOcrAsText(): Promise<void> {
+    if (this.item === null || this.item.ocrText.trim().length === 0) {
+      return;
+    }
+    const added: ClipItem | null = await this.store.add(this.item.ocrText, I18n.t('source_ocr'));
+    promptAction.showToast({
+      message: added !== null ? I18n.t('toast_saved') : I18n.t('toast_already_exists')
+    });
   }
 
   private async toggleEdit(): Promise<void> {

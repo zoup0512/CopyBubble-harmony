@@ -1,8 +1,10 @@
 import { pasteboard, BusinessError } from '@kit.BasicServicesKit';
 import { abilityAccessCtrl, bundleManager, common, Permissions } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { StorageManager } from './StorageManager';
+import { ImageStore } from './ImageStore';
 import { Const } from '../common/Theme';
 
 const TAG: string = 'CopyBubble/Clipboard';
@@ -89,6 +91,50 @@ export class ClipboardKit {
       hilog.warn(DOMAIN, TAG, `read blocked or empty ${err.code}`);
       return '';
     }
+  }
+
+  /** 读取剪贴板图片（主内容是 pixelMap 时），否则返回 null */
+  static async readImage(): Promise<image.PixelMap | null> {
+    try {
+      const board: pasteboard.SystemPasteboard = pasteboard.getSystemPasteboard();
+      const has: boolean = await board.hasData();
+      if (!has) {
+        return null;
+      }
+      const data: pasteboard.PasteData = await board.getData();
+      const pm: image.PixelMap | undefined = data.getPrimaryPixelMap();
+      return pm !== undefined && pm !== null ? pm : null;
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.warn(DOMAIN, TAG, `readImage blocked or empty ${err.code}`);
+      return null;
+    }
+  }
+
+  /** 把一张图片写回系统剪贴板 */
+  static async writeImage(pm: image.PixelMap): Promise<boolean> {
+    try {
+      const data: pasteboard.PasteData =
+        pasteboard.createData(pasteboard.MIMETYPE_PIXELMAP, pm);
+      await pasteboard.getSystemPasteboard().setData(data);
+      ClipboardKit.tick();
+      return true;
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.error(DOMAIN, TAG, `writeImage failed ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  /** 从文件（file:// URI 或绝对路径）解码图片并写回剪贴板 */
+  static async writeImageFromUri(uri: string): Promise<boolean> {
+    const pm: image.PixelMap | null = await ImageStore.getInstance().decode(uri, 4096);
+    if (pm === null) {
+      return false;
+    }
+    const ok: boolean = await ClipboardKit.writeImage(pm);
+    pm.release();
+    return ok;
   }
 
   /** 订阅剪贴板变化（仅前台有效） */

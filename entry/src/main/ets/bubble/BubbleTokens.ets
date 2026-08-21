@@ -104,6 +104,8 @@ export class BubbleColor {
   static readonly TAG_CODE_FG: string = '#8A5A00';
   static readonly TAG_TEXT_BG: string = '#2E34E0C4';
   static readonly TAG_TEXT_FG: string = '#0F8D79';
+  static readonly TAG_IMAGE_BG: string = '#2E0EA5E9';
+  static readonly TAG_IMAGE_FG: string = '#0E7490';
 }
 
 /* ---------------- 描边与圆角 ---------------- */

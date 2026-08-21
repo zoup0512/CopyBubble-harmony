@@ -2,6 +2,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ClipItem, ClipItemRaw, ClipType } from '../model/ClipItem';
 import { TypeDetector } from '../utils/TypeDetector';
 import { StorageManager } from './StorageManager';
+import { ImageStore } from './ImageStore';
 import { Const } from '../common/Theme';
 import { BubbleBridge } from '../bubble/BubbleBridge';
 import { I18n } from '../common/I18n';
@@ -127,7 +128,7 @@ export class ClipStore {
     const type: ClipType = TypeDetector.detect(text);
     const item: ClipItem = new ClipItem(text, type, source);
     this.items.unshift(item);
-    this.trim();
+    this.cleanupFiles(this.trim());
     this.sort();
     await this.persist();
     this.emit();
@@ -136,17 +137,66 @@ export class ClipStore {
     return item;
   }
 
-  /** 超出上限时，从未置顶的旧记录里裁掉；MAX_UNLIMITED 表示无上限 */
-  private trim(): void {
+  /**
+   * 收录一张剪贴板图片。文件名即内容指纹，同一张图只保留一条（时间刷新）。
+   * @returns 真正新增返回 ClipItem，重复或落盘失败返回 null
+   */
+  async addImage(imageUri: string, source: string): Promise<ClipItem | null> {
+    if (imageUri.length === 0) {
+      return null;
+    }
+    const existing: ClipItem | undefined = this.items.find((i: ClipItem) =>
+      i.type === ClipType.IMAGE && i.imageUri === imageUri);
+    if (existing !== undefined) {
+      existing.updateTime = Date.now();
+      this.sort();
+      await this.persist();
+      this.emit();
+      return null;
+    }
+    const item: ClipItem = new ClipItem('', ClipType.IMAGE, source);
+    item.imageUri = imageUri;
+    this.items.unshift(item);
+    this.cleanupFiles(this.trim());
+    this.sort();
+    await this.persist();
+    this.emit();
+    BubbleBridge.notifyCaptured();
+    return item;
+  }
+
+  /** 缓存图片条目的 OCR 识别结果，之后搜索可直接命中图中文字 */
+  async setOcrText(id: string, ocrText: string): Promise<void> {
+    const item: ClipItem | undefined = this.items.find((i: ClipItem) => i.id === id);
+    if (item === undefined || item.ocrText === ocrText) {
+      return;
+    }
+    item.ocrText = ocrText;
+    await this.persist();
+    this.emit();
+  }
+
+  /** 超出上限时，从未置顶的旧记录里裁掉；返回被裁掉的记录（图片文件需要联动清理）。MAX_UNLIMITED 表示无上限 */
+  private trim(): ClipItem[] {
     const max: number = StorageManager.getInstance().getNumber(Const.KEY_MAX, Const.DEFAULT_MAX);
     if (max === Const.MAX_UNLIMITED || this.items.length <= max) {
-      return;
+      return [];
     }
     const pinned: ClipItem[] = this.items.filter((i: ClipItem) => i.pinned);
     const rest: ClipItem[] = this.items.filter((i: ClipItem) => !i.pinned);
     rest.sort((a: ClipItem, b: ClipItem): number => b.updateTime - a.updateTime);
     const keep: number = Math.max(0, max - pinned.length);
     this.items = pinned.concat(rest.slice(0, keep));
+    return rest.slice(keep);
+  }
+
+  /** 记录离开列表后，删掉它独占的图片文件 */
+  private cleanupFiles(dropped: ClipItem[]): void {
+    dropped.forEach((i: ClipItem) => {
+      if (i.imageUri.length > 0) {
+        ImageStore.getInstance().remove(i.imageUri);
+      }
+    });
   }
 
   async update(id: string, content: string): Promise<void> {
@@ -184,7 +234,11 @@ export class ClipStore {
   }
 
   async remove(id: string): Promise<void> {
+    const target: ClipItem | undefined = this.items.find((i: ClipItem) => i.id === id);
     this.items = this.items.filter((i: ClipItem) => i.id !== id);
+    if (target !== undefined) {
+      this.cleanupFiles([target]);
+    }
     await this.persist();
     this.emit();
   }
@@ -192,13 +246,16 @@ export class ClipStore {
   /** 清空未置顶记录，置顶内容保留 */
   async clearUnpinned(): Promise<number> {
     const before: number = this.items.length;
+    const dropped: ClipItem[] = this.items.filter((i: ClipItem) => !i.pinned);
     this.items = this.items.filter((i: ClipItem) => i.pinned);
+    this.cleanupFiles(dropped);
     await this.persist();
     this.emit();
     return before - this.items.length;
   }
 
   async clearAll(): Promise<void> {
+    this.cleanupFiles(this.items);
     this.items = [];
     await this.persist();
     this.emit();
@@ -220,7 +277,10 @@ export class ClipStore {
       } else if (category !== 'all') {
         hitCat = (i.type as string) === category;
       }
-      const hitKw: boolean = kw.length === 0 || i.content.toLowerCase().includes(kw);
+      // 图片条目正文为空，靠 OCR 文字参与搜索
+      const hitKw: boolean = kw.length === 0 ||
+        i.content.toLowerCase().includes(kw) ||
+        i.ocrText.toLowerCase().includes(kw);
       return hitCat && hitKw;
     });
   }

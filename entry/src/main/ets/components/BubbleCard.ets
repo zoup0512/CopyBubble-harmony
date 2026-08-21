@@ -1,7 +1,8 @@
-import { ClipItem } from '../model/ClipItem';
+import { ClipItem, ClipType } from '../model/ClipItem';
 import { Theme, Const } from '../common/Theme';
 import { TimeUtil } from '../utils/TimeUtil';
 import { I18n } from '../common/I18n';
+import { ImageStore } from '../manager/ImageStore';
 
 /**
  * 一条剪贴记录。
@@ -90,24 +91,58 @@ export struct BubbleCard {
 
   @Builder
   Body() {
-    Text(this.item.preview.length > Const.PREVIEW_LIMIT
-      ? `${this.item.preview.substring(0, Const.PREVIEW_LIMIT)}…`
-      : this.item.preview)
-      .fontSize(15)
-      .lineHeight(23)
-      .fontColor(Theme.TEXT_1)
-      .maxLines(4)
-      .textOverflow({ overflow: TextOverflow.Ellipsis })
+    if (this.item.type === ClipType.IMAGE) {
+      Column({ space: 8 }) {
+        Image(ImageStore.getInstance().fileUriOf(this.item.imageUri))
+          .width('100%')
+          .height(130)
+          .objectFit(ImageFit.Cover)
+          .borderRadius(12)
+          .draggable(false)
+        if (this.item.imagePreview.length > 0) {
+          Text(this.item.imagePreview.length > Const.PREVIEW_LIMIT
+            ? `${this.item.imagePreview.substring(0, Const.PREVIEW_LIMIT)}…`
+            : this.item.imagePreview)
+            .fontSize(14)
+            .lineHeight(22)
+            .fontColor(Theme.TEXT_2)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+            .textAlign(TextAlign.Start)
+        }
+      }
       .width('100%')
-      .textAlign(TextAlign.Start)
+      .alignItems(HorizontalAlign.Start)
+    } else {
+      Text(this.item.preview.length > Const.PREVIEW_LIMIT
+        ? `${this.item.preview.substring(0, Const.PREVIEW_LIMIT)}…`
+        : this.item.preview)
+        .fontSize(15)
+        .lineHeight(23)
+        .fontColor(Theme.TEXT_1)
+        .maxLines(4)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .textAlign(TextAlign.Start)
+    }
   }
 
   @Builder
   Footer() {
     Row({ space: 8 }) {
-      Text(I18n.f('char_count', `${this.item.charCount}`))
-        .fontSize(11)
-        .fontColor(Theme.TEXT_3)
+      if (this.item.type === ClipType.IMAGE) {
+        // 图片条目正文为空，只展示 OCR 字数
+        if (this.item.ocrText.length > 0) {
+          Text(I18n.f('char_count', `${this.item.ocrText.length}`))
+            .fontSize(11)
+            .fontColor(Theme.TEXT_3)
+        }
+      } else {
+        Text(I18n.f('char_count', `${this.item.charCount}`))
+          .fontSize(11)
+          .fontColor(Theme.TEXT_3)
+      }
 
       if (this.item.useCount > 0) {
         Text(I18n.f('used_count', `${this.item.useCount}`))

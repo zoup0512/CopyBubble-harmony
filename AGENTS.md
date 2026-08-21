@@ -34,13 +34,20 @@ through `cmd /c "... > log 2>&1"` and read the log to see the actual failure.
 - `pages/` — Index (Navigation host), HomeView, DetailPage, SettingsPage, BubbleWindowPage, BubbleTouchPage, BubblePreviewPage
 - `bubble/` — Floating bubble system (FloatBubble, ClipboardPanel, DockEngine, BubbleWindowManager, BubbleBridge)
 - `components/` — BubbleCard, CategoryStrip, EmptyState, SearchField
-- `manager/` — ClipStore (data), ClipboardKit (system clipboard), StorageManager (preferences)
+- `manager/` — ClipStore (data), ClipboardKit (system clipboard), StorageManager (preferences), ImageStore (image clip files)
 - `common/` — Theme (colors/type styles), I18n (translations), UiModels
 - `model/ClipItem.ets` — data model + `getCategories()` (i18n-aware category list)
-- `utils/` — TimeUtil (relative time), TypeDetector (content type detection)
+- `utils/` — TimeUtil (relative time), TypeDetector (content type detection), OcrEngine (Core Vision Kit OCR)
 
 ## Key patterns
 
 - `getCategories()` returns categories with labels resolved via I18n; call after `I18n.init()`
 - `Theme.styleOf(type)` resolves type labels via I18n at call time (not at static init)
 - Item `source` field stores the localized string at capture time (old data keeps its original language)
+- Image clips (`ClipType.IMAGE`): `content` is empty; the JPEG lives at `filesDir/clips/<fingerprint>.jpg`
+  (filename = content hash, so dedupe is an `imageUri` equality check and re-capture skips the write).
+  OCR runs on-device via `OcrEngine` (`@kit.CoreVisionKit`, init in `EntryAbility` warm-up), results are
+  cached in `ocrText`, which also participates in search. Deleting/trimming records must call
+  `ClipStore.cleanupFiles`-driven `ImageStore.remove()` to drop orphaned files.
+- OcrEngine serializes recognition jobs internally (engine concurrency limits); oversized inputs are
+  downscaled in place first (`PixelMap.scale`, engine cap 4096px).

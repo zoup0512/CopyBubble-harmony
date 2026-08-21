@@ -10,7 +10,8 @@ import { I18n } from '../common/I18n';
 export enum ClipKind {
   Code = 'code',
   Link = 'link',
-  Text = 'text'
+  Text = 'text',
+  Image = 'image'
 }
 
 export class ClipItem {
@@ -19,6 +20,8 @@ export class ClipItem {
   kind: ClipKind = ClipKind.Text;
   /** 毫秒时间戳 */
   time: number = 0;
+  /** 图片条目：file:// URI，面板直接渲染、点按写回剪贴板 */
+  imageUri: string = '';
 
   constructor(id: string, content: string, kind: ClipKind, time: number) {
     this.id = id;
@@ -63,6 +66,9 @@ export class ClipUtil {
     if (kind === ClipKind.Code) {
       return new ClipStyle(BubbleColor.TAG_CODE_BG, BubbleColor.TAG_CODE_FG, I18n.t('tag_code'));
     }
+    if (kind === ClipKind.Image) {
+      return new ClipStyle(BubbleColor.TAG_IMAGE_BG, BubbleColor.TAG_IMAGE_FG, I18n.t('tag_image'));
+    }
     return new ClipStyle(BubbleColor.TAG_TEXT_BG, BubbleColor.TAG_TEXT_FG, I18n.t('tag_text'));
   }
 
@@ -72,6 +78,9 @@ export class ClipUtil {
     }
     if (kind === ClipKind.Code) {
       return I18n.t('type_code');
+    }
+    if (kind === ClipKind.Image) {
+      return I18n.t('type_image');
     }
     return I18n.t('type_text');
   }

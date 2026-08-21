@@ -30,18 +30,29 @@ export struct ClipboardPanel {
   @Builder
   itemRow(item: ClipItem) {
     Row({ space: 9 }) {
-      Text(ClipUtil.styleOf(item.kind).tag)
-        .fontSize(9)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(ClipUtil.styleOf(item.kind).fg)
-        .textAlign(TextAlign.Center)
-        .width(22)
-        .height(22)
-        .borderRadius(7)
-        .backgroundColor(ClipUtil.styleOf(item.kind).bg)
+      if (item.imageUri.length > 0) {
+        Image(item.imageUri)
+          .width(22)
+          .height(22)
+          .borderRadius(7)
+          .objectFit(ImageFit.Cover)
+          .draggable(false)
+      } else {
+        Text(ClipUtil.styleOf(item.kind).tag)
+          .fontSize(9)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ClipUtil.styleOf(item.kind).fg)
+          .textAlign(TextAlign.Center)
+          .width(22)
+          .height(22)
+          .borderRadius(7)
+          .backgroundColor(ClipUtil.styleOf(item.kind).bg)
+      }
 
       Column({ space: 1 }) {
-        Text(ClipUtil.preview(item.content))
+        Text(item.imageUri.length > 0 && item.content.length === 0
+          ? ClipUtil.kindLabel(item.kind)
+          : ClipUtil.preview(item.content))
           .fontSize(12)
           .fontColor(this.dark ? BubbleColor.PANEL_TEXT_DARK : BubbleColor.PANEL_TEXT)
           .maxLines(1)

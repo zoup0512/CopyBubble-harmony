@@ -51,6 +51,22 @@ export class I18n {
     ['source_paste', '粘贴按钮'],
     ['source_manual', '手动输入'],
     ['source_help', '内置'],
+    ['source_ocr', '图片识字'],
+
+    // ---------- 图片识字 OCR ----------
+    ['ocr_entry', '从图片识别'],
+    ['ocr_action', '识别图中文字'],
+    ['ocr_action_sub', '端侧识别，图片不会离开本机'],
+    ['ocr_rerun', '重新识别'],
+    ['ocr_recognizing', '识别中…'],
+    ['ocr_retry', '重试'],
+    ['ocr_failed', '识别失败，请重试'],
+    ['ocr_no_text', '图中没有检测到文字'],
+    ['ocr_chars', '已识别 {0} 字'],
+    ['ocr_copy_text', '复制识别文字'],
+    ['ocr_save_as_text', '存为文本条目'],
+    ['ocr_text_title', '图中文字'],
+    ['toast_captured_image', '已收录图片'],
 
     // ---------- 卡片 ----------
     ['pinned_tag', '置顶'],
@@ -120,6 +136,7 @@ export class I18n {
     ['type_code', '验证码'],
     ['type_number', '数字'],
     ['type_address', '地址'],
+    ['type_image', '图片'],
 
     // ---------- 分类 ----------
     ['cat_all', '全部'],
@@ -145,6 +162,7 @@ export class I18n {
     ['tag_link', '链'],
     ['tag_code', '码'],
     ['tag_text', '文'],
+    ['tag_image', '图'],
 
     // ---------- 评分反馈弹窗 ----------
     ['dialog_feedback_title', '体验反馈'],
@@ -204,6 +222,22 @@ export class I18n {
     ['source_paste', 'Paste button'],
     ['source_manual', 'Manual input'],
     ['source_help', 'Built-in'],
+    ['source_ocr', 'Photo OCR'],
+
+    // ---------- Photo OCR ----------
+    ['ocr_entry', 'From photo'],
+    ['ocr_action', 'Recognize text in image'],
+    ['ocr_action_sub', 'On-device recognition; images never leave this phone'],
+    ['ocr_rerun', 'Recognize again'],
+    ['ocr_recognizing', 'Recognizing…'],
+    ['ocr_retry', 'Retry'],
+    ['ocr_failed', 'Recognition failed, please retry'],
+    ['ocr_no_text', 'No text detected in the image'],
+    ['ocr_chars', 'Recognized {0} chars'],
+    ['ocr_copy_text', 'Copy recognized text'],
+    ['ocr_save_as_text', 'Save as text clip'],
+    ['ocr_text_title', 'Text in image'],
+    ['toast_captured_image', 'Image captured'],
 
     // ---------- Card ----------
     ['pinned_tag', 'Pinned'],
@@ -273,6 +307,7 @@ export class I18n {
     ['type_code', 'Code'],
     ['type_number', 'Number'],
     ['type_address', 'Address'],
+    ['type_image', 'Image'],
 
     // ---------- Categories ----------
     ['cat_all', 'All'],
@@ -298,6 +333,7 @@ export class I18n {
     ['tag_link', 'L'],
     ['tag_code', '#'],
     ['tag_text', 'T'],
+    ['tag_image', 'I'],
 
     // ---------- Feedback / rating dialog ----------
     ['dialog_feedback_title', 'Enjoying Copy Bubble?'],

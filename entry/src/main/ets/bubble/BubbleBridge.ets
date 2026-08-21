@@ -99,4 +99,11 @@ export class BubbleAdapter {
   static ofKind(id: string, content: string, kind: ClipKind, time: number): ClipItem {
     return new ClipItem(id, content, kind, time);
   }
+
+  /** 图片条目：imageUri 传 file:// URI（面板直接渲染、点按写回剪贴板），content 放 OCR 文字（可空） */
+  static ofImage(id: string, imageUri: string, ocrText: string, time: number): ClipItem {
+    const item: ClipItem = new ClipItem(id, ocrText, ClipKind.Image, time);
+    item.imageUri = imageUri;
+    return item;
+  }
 }

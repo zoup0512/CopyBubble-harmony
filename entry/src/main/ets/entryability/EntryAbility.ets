@@ -5,11 +5,14 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { StorageManager } from '../manager/StorageManager';
 import { ClipStore } from '../manager/ClipStore';
 import { ClipboardKit } from '../manager/ClipboardKit';
+import { ImageStore } from '../manager/ImageStore';
+import { OcrEngine } from '../utils/OcrEngine';
 import { BubbleWindowManager } from '../bubble/BubbleWindowManager';
 import { BubbleWindow as BubbleWindowLegacy } from '../manager/BubbleWindow_legacy';
 import { BubbleBridge, BubbleAdapter } from '../bubble/BubbleBridge';
 import { ClipItem as BubbleClipItem } from '../bubble/ClipItem';
 import { AppKeys } from '../bubble/AppKeys';
+import { ClipType } from '../model/ClipItem';
 import { Theme, Const } from '../common/Theme';
 import { I18n } from '../common/I18n';
 
@@ -65,6 +68,7 @@ export default class EntryAbility extends UIAbility {
     // 先把本地存储准备好，再渲染首页，避免首帧读到空列表
     try {
       await StorageManager.getInstance().init(this.context);
+      ImageStore.getInstance().init(this.context);
       await ClipStore.getInstance().load();
       await ClipStore.getInstance().seedHelp();
     } catch (e) {
@@ -76,12 +80,21 @@ export default class EntryAbility extends UIAbility {
     BubbleBridge.hooks = {
       // 气泡展开时取最近几条记录，转成气泡认识的 ClipItem（类型自动识别）
       getItems: (): BubbleClipItem[] => {
-        return ClipStore.getInstance().recent(8).map((r): BubbleClipItem =>
-          BubbleAdapter.of(r.id, r.content, r.updateTime));
+        return ClipStore.getInstance().recent(8).map((r): BubbleClipItem => {
+          if (r.type === ClipType.IMAGE) {
+            return BubbleAdapter.ofImage(
+              r.id, ImageStore.getInstance().fileUriOf(r.imageUri), r.ocrText, r.updateTime);
+          }
+          return BubbleAdapter.of(r.id, r.content, r.updateTime);
+        });
       },
-      // 用户点了面板里某条记录：写回系统剪贴板
+      // 用户点了面板里某条记录：写回系统剪贴板（图片条目写回图片本体）
       onPick: (item: BubbleClipItem): void => {
-        ClipboardKit.write(item.content);
+        if (item.imageUri.length > 0) {
+          ClipboardKit.writeImageFromUri(item.imageUri);
+        } else {
+          ClipboardKit.write(item.content);
+        }
       },
       // 用户把气泡拖进底部吸入区隐藏了。TODO: 接常驻通知做召回入口
       onHidden: (): void => {
@@ -102,6 +115,8 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       this.applyImmersive(windowStage);
+      // 预热端侧 OCR 模型：异步静默，失败时首次识别会再尝试 init
+      OcrEngine.getInstance().warmUp();
       // 先申请剪贴板读取权限（首次冷启动弹一次系统授权窗），结束后再恢复悬浮气泡——
       // 避免两个权限弹窗同时弹出，气泡窗口也不会抢在主窗口之前创建导致 z-order 异常。
       // 落盘偏好是唯一真相源——上次用户开过就自动重建，否则保持关闭。
