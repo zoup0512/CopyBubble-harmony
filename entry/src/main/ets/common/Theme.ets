@@ -178,7 +178,7 @@ export class Theme {
     [ClipType.CODE as string, new StyleEntry('type_code', '＃', '#7A5CE8', '#F0EBFF', '#9B8CFF', '#2C2444')],
     [ClipType.NUMBER as string, new StyleEntry('type_number', '№', '#2563EB', '#E4EDFE', '#6CA0FF', '#1C2C4E')],
     [ClipType.ADDRESS as string, new StyleEntry('type_address', '⌖', '#059669', '#E2F5EE', '#2FD08C', '#18372C')],
-    [ClipType.IMAGE as string, new StyleEntry('type_image', '▣', '#0EA5E9', '#E3F4FD')]
+    [ClipType.IMAGE as string, new StyleEntry('type_image', '▣', '#0EA5E9', '#E3F4FD', '#38BDF8', '#153546')]
   ]);
 
   static styleOf(type: ClipType): TypeStyle {
