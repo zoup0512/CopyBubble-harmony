@@ -124,10 +124,7 @@ export class ImageStore {
         await pm.scale(ratio, ratio);
       }
       const packer: image.ImagePacker = image.createImagePacker();
-      const buf: ArrayBuffer = await packer.packToData(pm, {
-        format: 'image/jpeg',
-        quality: JPEG_QUALITY
-      });
+      const buf: ArrayBuffer = await ImageStore.encodeJpeg(packer, pm);
       packer.release();
       const rel: string = `${DIR}/${ImageStore.fingerprint(buf)}.jpg`;
       const abs: string = this.abs(rel);
@@ -156,9 +153,48 @@ export class ImageStore {
         fs.unlinkSync(abs);
       } catch (e) {
         const err: BusinessError = e as BusinessError;
-        hilog.warn(DOMAIN, TAG, `unlink failed ${err.code}`);
+        hilog.warn(DOMAIN, TAG, `unlink failed ${err.code} ${err.message}`);
       }
     }
+  }
+
+  /**
+   * 只算指纹不落盘：一张图经收录管线（save）编码后会得到什么指纹。
+   * 写回剪贴板前用它预计算「回环指纹」——解码→重编码的字节与原文件不同，
+   * 原文件名对不上，只有同一套编码参数算出的值才匹配。
+   * 传入的图必须在存储上限内（save 不会再触发缩放）。
+   */
+  async probeFingerprint(pm: image.PixelMap): Promise<string> {
+    try {
+      const packer: image.ImagePacker = image.createImagePacker();
+      const buf: ArrayBuffer = await ImageStore.encodeJpeg(packer, pm);
+      packer.release();
+      return ImageStore.fingerprint(buf);
+    } catch (e) {
+      const err: BusinessError = e as BusinessError;
+      hilog.warn(DOMAIN, TAG, `probe fingerprint failed ${err.code} ${err.message}`);
+      return '';
+    }
+  }
+
+  /** 从 file:// URI 或路径取文件名部分，拼回仓库相对路径 */
+  relOfUri(uri: string): string {
+    const idx: number = uri.lastIndexOf('/');
+    const name: string = idx >= 0 ? uri.substring(idx + 1) : uri;
+    return name.length > 0 ? `${DIR}/${name}` : '';
+  }
+
+  /** 指纹转相对路径（与 save 的落盘命名规则一致） */
+  relOfPrint(print: string): string {
+    return print.length > 0 ? `${DIR}/${print}.jpg` : '';
+  }
+
+  /** save 与 probeFingerprint 共用的编码入口，参数必须保持一致，否则指纹对不上 */
+  private static async encodeJpeg(packer: image.ImagePacker, pm: image.PixelMap): Promise<ArrayBuffer> {
+    return packer.packToData(pm, {
+      format: 'image/jpeg',
+      quality: JPEG_QUALITY
+    });
   }
 
   private static exists(path: string): boolean {

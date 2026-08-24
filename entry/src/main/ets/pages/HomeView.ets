@@ -155,11 +155,23 @@ export struct HomeView {
     }
   }
 
-  /** 剪贴板图片收录：落盘（文件名即指纹，天然去重）→ 入库 */
+  /**
+   * 剪贴板图片收录：落盘（文件名即指纹，天然去重）→ 入库。
+   * 自己刚写回剪贴板的图会被重编码出新指纹，这里按回环登记识别：
+   * 跳过新增、删掉回环孤儿文件，源记录仍在时刷新到最前（与文本去重行为一致）。
+   */
   private async captureImage(pm: image.PixelMap, source: string): Promise<void> {
     const rel: string = await ImageStore.getInstance().save(pm);
     pm.release();
     if (rel.length === 0) {
+      return;
+    }
+    const srcRel: string | null = ClipboardKit.imageEchoRel(rel);
+    if (srcRel !== null) {
+      ImageStore.getInstance().remove(rel);
+      if (this.store.findByImage(srcRel) !== undefined) {
+        await this.store.addImage(srcRel, source);
+      }
       return;
     }
     const added: ClipItem | null = await this.store.addImage(rel, source);

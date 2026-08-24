@@ -13,6 +13,17 @@ const PERM: Permissions = 'ohos.permission.READ_PASTEBOARD';
 
 export type ClipboardChange = () => void;
 
+/** 一条图片回环记录：echoRel 是写回的图再被收录时会落盘的相对路径，srcRel 是源记录的相对路径 */
+class ImageEcho {
+  echoRel: string = '';
+  srcRel: string = '';
+
+  constructor(echoRel: string, srcRel: string) {
+    this.echoRel = echoRel;
+    this.srcRel = srcRel;
+  }
+}
+
 /**
  * 系统剪贴板封装。
  *
@@ -23,6 +34,9 @@ export type ClipboardChange = () => void;
 export class ClipboardKit {
   private static listener: ClipboardChange | null = null;
   private static hooked: boolean = false;
+  /** 最近写回剪贴板的图片回环记录，收录时据此识别「自己写回的图」 */
+  private static imageEchoes: ImageEcho[] = [];
+  private static readonly ECHO_LIMIT: number = 8;
 
   /** 剪贴板读取权限是否已授予。READ_PASTEBOARD 是 user_grant 权限。 */
   static hasPermission(): boolean {
@@ -126,15 +140,43 @@ export class ClipboardKit {
     }
   }
 
-  /** 从文件（file:// URI 或绝对路径）解码图片并写回剪贴板 */
+  /**
+   * 从文件（file:// URI 或绝对路径）解码图片并写回剪贴板。
+   * 自己写回的图随后会被收录管线重新编码，字节指纹与原文件名对不上，
+   * 这里先用同一套编码参数预计算回环指纹并登记，收录时据此跳过重复添加。
+   */
   static async writeImageFromUri(uri: string): Promise<boolean> {
     const pm: image.PixelMap | null = await ImageStore.getInstance().decode(uri, 4096);
     if (pm === null) {
       return false;
     }
+    const loopPrint: string = await ImageStore.getInstance().probeFingerprint(pm);
     const ok: boolean = await ClipboardKit.writeImage(pm);
     pm.release();
+    if (ok) {
+      const echoRel: string = ImageStore.getInstance().relOfPrint(loopPrint);
+      ClipboardKit.rememberImageEcho(echoRel, ImageStore.getInstance().relOfUri(uri));
+    }
     return ok;
+  }
+
+  private static rememberImageEcho(echoRel: string, srcRel: string): void {
+    if (echoRel.length === 0) {
+      return;
+    }
+    ClipboardKit.imageEchoes =
+      ClipboardKit.imageEchoes.filter((e: ImageEcho) => e.echoRel !== echoRel);
+    ClipboardKit.imageEchoes.push(new ImageEcho(echoRel, srcRel));
+    if (ClipboardKit.imageEchoes.length > ClipboardKit.ECHO_LIMIT) {
+      ClipboardKit.imageEchoes.shift();
+    }
+  }
+
+  /** 收录管线落盘得到的相对路径若命中回环记录，返回源记录的相对路径；否则返回 null */
+  static imageEchoRel(rel: string): string | null {
+    const hit: ImageEcho | undefined =
+      ClipboardKit.imageEchoes.find((e: ImageEcho) => e.echoRel === rel);
+    return hit !== undefined ? hit.srcRel : null;
   }
 
   /** 订阅剪贴板变化（仅前台有效） */

@@ -51,5 +51,10 @@ through `cmd /c "... > log 2>&1"` and read the log to see the actual failure.
   stores the picked image through the same `addImage` + `setOcrText` pipeline (`saveOcrImage` in HomeView;
   `ImageStore.save` mutates the PixelMap in place, so it must run after `recognize`). Deleting/trimming
   records must call `ClipStore.cleanupFiles`-driven `ImageStore.remove()` to drop orphaned files.
+- Copying an image item back to the pasteboard re-encodes to different bytes, so its fingerprint no longer
+  matches the stored filename and the auto-capture pipeline would add a duplicate. `ClipboardKit.writeImageFromUri`
+  therefore pre-computes the "loop fingerprint" (`ImageStore.probeFingerprint`, same encode params as `save`)
+  and registers it; `HomeView.captureImage` treats a fingerprint hit as a self-echo — no new record, orphan
+  file removed, source record's time refreshed instead.
 - OcrEngine serializes recognition jobs internally (engine concurrency limits); oversized inputs are
   downscaled in place first (`PixelMap.scale`, engine cap 4096px).
