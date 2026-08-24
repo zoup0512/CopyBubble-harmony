@@ -256,7 +256,7 @@ export struct HomeView {
     }
   }
 
-  /** 对已选图片跑 OCR；成功文字进草稿，失败保留图片行供重试 */
+  /** 对已选图片跑 OCR；成功后原图入库为图片条目、文字进草稿，失败保留图片行供重试 */
   private async ocrPicked(): Promise<void> {
     if (this.pickedUri.length === 0 || this.ocrBusy) {
       return;
@@ -274,9 +274,10 @@ export struct HomeView {
       if (text.length === 0) {
         this.toast(I18n.t('ocr_no_text'));
       } else {
+        await this.saveOcrImage(pm, text);
         this.draft = text;
         this.draftSource = I18n.t('source_ocr');
-        this.toast(I18n.f('ocr_chars', `${text.length}`));
+        this.toast(I18n.f('ocr_chars_saved', `${text.length}`));
       }
       this.pickedUri = '';
       this.ocrFailed = false;
@@ -288,6 +289,27 @@ export struct HomeView {
     } finally {
       pm.release();
       this.ocrBusy = false;
+    }
+  }
+
+  /**
+   * 识字成功的原图入库为图片条目，识别文字挂到 ocrText 参与搜索（与文字草稿并存）。
+   * ImageStore.save 会原地缩放传入的 PixelMap，必须在 OCR 之后调用；
+   * 同图已收录时不新增条目，只补写缺失的 ocrText。
+   */
+  private async saveOcrImage(pm: image.PixelMap, ocrText: string): Promise<void> {
+    const rel: string = await ImageStore.getInstance().save(pm);
+    if (rel.length === 0) {
+      return;
+    }
+    const added: ClipItem | null = await this.store.addImage(rel, I18n.t('source_ocr'));
+    if (added !== null) {
+      await this.store.setOcrText(added.id, ocrText);
+      return;
+    }
+    const existing: ClipItem | undefined = this.store.findByImage(rel);
+    if (existing !== undefined && existing.ocrText.length === 0) {
+      await this.store.setOcrText(existing.id, ocrText);
     }
   }
 

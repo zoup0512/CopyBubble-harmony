@@ -165,6 +165,11 @@ export class ClipStore {
     return item;
   }
 
+  /** 按图片指纹找图片条目（图片识字遇到已收录同图时，补写 ocrText 用） */
+  findByImage(imageUri: string): ClipItem | undefined {
+    return this.items.find((i: ClipItem) => i.type === ClipType.IMAGE && i.imageUri === imageUri);
+  }
+
   /** 缓存图片条目的 OCR 识别结果，之后搜索可直接命中图中文字 */
   async setOcrText(id: string, ocrText: string): Promise<void> {
     const item: ClipItem | undefined = this.items.find((i: ClipItem) => i.id === id);

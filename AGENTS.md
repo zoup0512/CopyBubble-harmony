@@ -47,7 +47,9 @@ through `cmd /c "... > log 2>&1"` and read the log to see the actual failure.
 - Image clips (`ClipType.IMAGE`): `content` is empty; the JPEG lives at `filesDir/clips/<fingerprint>.jpg`
   (filename = content hash, so dedupe is an `imageUri` equality check and re-capture skips the write).
   OCR runs on-device via `OcrEngine` (`@kit.CoreVisionKit`, init in `EntryAbility` warm-up), results are
-  cached in `ocrText`, which also participates in search. Deleting/trimming records must call
-  `ClipStore.cleanupFiles`-driven `ImageStore.remove()` to drop orphaned files.
+  cached in `ocrText`, which also participates in search. Photo OCR (`图片识字`) fills the text draft AND
+  stores the picked image through the same `addImage` + `setOcrText` pipeline (`saveOcrImage` in HomeView;
+  `ImageStore.save` mutates the PixelMap in place, so it must run after `recognize`). Deleting/trimming
+  records must call `ClipStore.cleanupFiles`-driven `ImageStore.remove()` to drop orphaned files.
 - OcrEngine serializes recognition jobs internally (engine concurrency limits); oversized inputs are
   downscaled in place first (`PixelMap.scale`, engine cap 4096px).
