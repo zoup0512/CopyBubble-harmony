@@ -70,7 +70,7 @@ export class ImageStore {
     }
     let file: fs.File;
     try {
-      file = fs.openSync(pathOrUri, fs.OpenMode.READ_ONLY);
+      file = await fs.open(pathOrUri, fs.OpenMode.READ_ONLY);
     } catch (e) {
       const err: BusinessError = e as BusinessError;
       hilog.warn(DOMAIN, TAG, `open failed ${err.code} ${err.message}`);
@@ -104,7 +104,7 @@ export class ImageStore {
       hilog.error(DOMAIN, TAG, `decode failed ${err.code} ${err.message}`);
       return null;
     } finally {
-      fs.closeSync(file);
+      await fs.close(file);
     }
   }
 
